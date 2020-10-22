@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # code partially taken from https://gist.github.com/c060604
 
@@ -9,6 +9,7 @@ import piexif
 import pandas as pd
 import datetime
 import re
+import os
 from fractions import Fraction
 
 def parse_arguments():
@@ -17,6 +18,7 @@ def parse_arguments():
     parser.add_argument('--gps', type=str,nargs="+",required=True,help='GPS logger files')
     parser.add_argument('--timedelta', type=int, required=True,help='Timedelta respect utc in hours')
     parser.add_argument('--maxdelta', type=int, default=1200,help='Maximum difference with gps timepoint in seconds')
+    parser.add_argument('--rename', action='store_true', help='Rename file according to date')
     #parser.add_argument('--input2', metavar="input2", type=str, nargs=1, help='input single arg')
     #parser.add_argument('--option', action='store_true', help='option')
     args = parser.parse_args()
@@ -97,14 +99,14 @@ def set_gps_location(file_name, lat, lng):
     piexif.insert(exif_bytes, file_name)
     
 def get_datetime(fname):
-	im = Image.open(fname)
-	exif_dict = piexif.load(im.info["exif"])
-	dt = exif_dict['Exif'][36867]
-	m = re.match('(....):(..):(..) (..):(..):(..)',str(dt,'utf-8'))
-	dto = datetime.datetime(int(m.group(1)),int(m.group(2)),int(m.group(3)),int(m.group(4)),int(m.group(5)), int(m.group(6)),tzinfo=datetime.timezone(datetime.timedelta(hours=args.timedelta)))
-	dto = dto.astimezone(datetime.timezone.utc)
-	dto = dto.replace(tzinfo=None)
-	return dto
+    im = Image.open(fname)
+    exif_dict = piexif.load(im.info["exif"])
+    dt = exif_dict['Exif'][36867]
+    m = re.match('(....):(..):(..) (..):(..):(..)',str(dt,'utf-8'))
+    dto = datetime.datetime(int(m.group(1)),int(m.group(2)),int(m.group(3)),int(m.group(4)),int(m.group(5)), int(m.group(6)),tzinfo=datetime.timezone(datetime.timedelta(hours=args.timedelta)))
+    dto = dto.astimezone(datetime.timezone.utc)
+    dto = dto.replace(tzinfo=None)
+    return dto
         
 if __name__ == "__main__":
     args = parse_arguments()
@@ -115,9 +117,13 @@ if __name__ == "__main__":
     data = pd.concat(data)
     # process image files
     for fname in args.img:
-    	dt = get_datetime(fname)
-    	data['imgtime'] = dt
-    	data['delta'] = (data['imgtime']-data['datetime']).abs()
-    	bestmatch = data[data.delta == data.delta.min()]
-    	if bestmatch.delta.dt.total_seconds().values[0] < args.maxdelta:
-    	    set_gps_location(fname, bestmatch.lat.values[0], bestmatch.long.values[0])           
+        dt = get_datetime(fname)
+        data['imgtime'] = dt
+        data['delta'] = (data['imgtime']-data['datetime']).abs()
+        bestmatch = data[data.delta == data.delta.min()]
+        if bestmatch.delta.dt.total_seconds().values[0] < args.maxdelta:
+            set_gps_location(fname, bestmatch.lat.values[0], bestmatch.long.values[0])           
+        if args.rename:
+            newfname = dt.strftime('%Y%m%d_%H%M%S_') + fname
+            os.rename(fname,newfname)
+            
