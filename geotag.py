@@ -12,6 +12,7 @@ import re
 from fractions import Fraction
 import gpxpy
 import gpxpy.gpx
+import sys
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description='Geotag photos from a gps file')
@@ -129,6 +130,7 @@ if __name__ == "__main__":
         assert args.format in ['txt','gpx']
     except AssertionError:
         print("Invalid gps file format parameter")
+        sys.exit(1)
     # load gps data
     data = []
     for fname in args.gps:
