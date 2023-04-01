@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 # code partially taken from https://gist.github.com/c060604
 
@@ -10,11 +10,14 @@ import pandas as pd
 import datetime
 import re
 from fractions import Fraction
+import gpxpy
+import gpxpy.gpx
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description='Template script')
     parser.add_argument('--img', type=str,nargs="+",required=True,help='Image file')
-    parser.add_argument('--gps', type=str,nargs="+",required=True,help='GPS logger files')
+    parser.add_argument('--gps', type=str,nargs="+",required=True,help='GPS logger or gpx files')
+    parser.add_argument('--format', type=str,required=True,help='gps format [txt; gpx]')
     parser.add_argument('--timedelta', type=int, required=True,help='Timedelta respect utc in hours')
     parser.add_argument('--maxdelta', type=int, default=1200,help='Maximum difference with gps timepoint in seconds')
     #parser.add_argument('--input2', metavar="input2", type=str, nargs=1, help='input single arg')
@@ -28,11 +31,25 @@ def get_labeled_exif(exif):
         labeled[TAGS.get(key)] = val
     return labeled
 
-def load_gps(fname):
-    tmp = pd.read_csv(fname,sep="\t",header=None,names=['year','month','day','hour','minute','second','lat','long'])
-    tmp['datetime'] = pd.to_datetime(tmp[['year','month','day','hour','minute','second']])
-    tmp = tmp.drop(['year','month','day','hour','minute','second'],axis=1)
-    return tmp
+def load_gps(fname,file_format):
+    if file_format=='txt':
+        gps = pd.read_csv(fname,sep="\t",header=None,names=['year','month','day','hour','minute','second','lat','long'])
+        gps['datetime'] = pd.to_datetime(gps[['year','month','day','hour','minute','second']])
+        gps = gps.drop(['year','month','day','hour','minute','second'],axis=1)
+    elif file_format=='gpx':
+        gpx_file = open(fname,'r')
+        gpx = gpxpy.parse(gpx_file)
+        data = []
+        for track in gpx.tracks:
+            for segment in track.segments:
+                for point in segment.points:
+                    data.append({'datetime':point.time,'lat':point.latitude,'long':point.longitude})
+        gps = pd.DataFrame.from_records(data)
+        gps['datetime']=gps['datetime'].apply(remove_timezone)
+    return gps
+
+def remove_timezone(dt):
+    return dt.replace(tzinfo=None)
 
 def to_deg(value, loc):
     """convert decimal coordinates into degrees, munutes and seconds tuple
@@ -97,27 +114,33 @@ def set_gps_location(file_name, lat, lng):
     piexif.insert(exif_bytes, file_name)
     
 def get_datetime(fname):
-	im = Image.open(fname)
-	exif_dict = piexif.load(im.info["exif"])
-	dt = exif_dict['Exif'][36867]
-	m = re.match('(....):(..):(..) (..):(..):(..)',str(dt,'utf-8'))
-	dto = datetime.datetime(int(m.group(1)),int(m.group(2)),int(m.group(3)),int(m.group(4)),int(m.group(5)), int(m.group(6)),tzinfo=datetime.timezone(datetime.timedelta(hours=args.timedelta)))
-	dto = dto.astimezone(datetime.timezone.utc)
-	dto = dto.replace(tzinfo=None)
-	return dto
+    im = Image.open(fname)
+    exif_dict = piexif.load(im.info["exif"])
+    dt = exif_dict['Exif'][36867]
+    m = re.match('(....):(..):(..) (..):(..):(..)',str(dt,'utf-8'))
+    dto = datetime.datetime(int(m.group(1)),int(m.group(2)),int(m.group(3)),int(m.group(4)),int(m.group(5)), int(m.group(6)),tzinfo=datetime.timezone(datetime.timedelta(hours=args.timedelta)))
+    dto = dto.astimezone(datetime.timezone.utc)
+    dto = dto.replace(tzinfo=None)
+    return dto
         
 if __name__ == "__main__":
     args = parse_arguments()
+    try:
+        assert args.format in ['txt','gpx']
+    except AssertionError:
+        print("Invalid gps file format parameter")
     # load gps data
     data = []
     for fname in args.gps:
-        data.append(load_gps(fname))
+        data.append(load_gps(fname,args.format))
     data = pd.concat(data)
     # process image files
     for fname in args.img:
-    	dt = get_datetime(fname)
-    	data['imgtime'] = dt
-    	data['delta'] = (data['imgtime']-data['datetime']).abs()
-    	bestmatch = data[data.delta == data.delta.min()]
-    	if bestmatch.delta.dt.total_seconds().values[0] < args.maxdelta:
-    	    set_gps_location(fname, bestmatch.lat.values[0], bestmatch.long.values[0])           
+        dt = get_datetime(fname)
+        print(fname,dt)
+        data['imgtime'] = dt
+        data['delta'] = (data['imgtime']-data['datetime']).abs()
+        bestmatch = data[data.delta == data.delta.min()]
+        if bestmatch.delta.dt.total_seconds().values[0] < args.maxdelta:
+            print(fname, bestmatch.lat.values[0], bestmatch.long.values[0])
+            set_gps_location(fname, bestmatch.lat.values[0], bestmatch.long.values[0])
