@@ -14,7 +14,7 @@ import gpxpy
 import gpxpy.gpx
 
 def parse_arguments():
-    parser = argparse.ArgumentParser(description='Template script')
+    parser = argparse.ArgumentParser(description='Geotag photos from a gps file')
     parser.add_argument('--img', type=str,nargs="+",required=True,help='Image file')
     parser.add_argument('--gps', type=str,nargs="+",required=True,help='GPS logger or gpx files')
     parser.add_argument('--format', type=str,required=True,help='gps format [txt; gpx]')
