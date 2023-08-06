@@ -110,8 +110,12 @@ def set_gps_location(file_name, lat, lng):
     # get original exif data first!
     exif_data = piexif.load(file_name)
     # update original exif data to include GPS tag
-    exif_data.update(exif_dict)
-    exif_bytes = piexif.dump(exif_data)
+    try:
+        exif_data['GPS'] = exif_dict
+        exif_bytes = piexif.dump(exif_data)
+    except:
+        exif_data.update(exif_dict)
+        exif_bytes = piexif.dump(exif_data)
     piexif.insert(exif_bytes, file_name)
     
 def get_datetime(fname):
